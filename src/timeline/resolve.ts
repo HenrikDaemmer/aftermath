@@ -5,6 +5,8 @@ import type {
   FutureDraft,
   Intervention,
   LevelDef,
+  LevelEntity,
+  Revisions,
   TimelineContext,
   TimelineRule,
   WorldState,
@@ -20,23 +22,26 @@ export interface Worlds {
 /**
  * THE TIMELINE ENGINE. A pure, deterministic function:
  *
- *   past   = level entities (era past|both) + entities created by each intervention
+ *   history = level entities with the future player's revisions applied
+ *   past   = history entities (era past|both) + entities created by each intervention
  *   future = every past entity aged by its kind's `age()` (default: unchanged)
  *            + level entities authored for the future
  *            then every TimelineRule, in order
  *
- * Same level + same interventions => same worlds. No hidden state.
+ * Same level + revisions + interventions => same worlds. No hidden state.
  */
 export function resolveWorlds(
   level: LevelDef,
   interventions: readonly Intervention[],
+  revisions: Readonly<Revisions> = {},
   registry: Registry = defaultRegistry,
   rules: readonly TimelineRule[] = defaultRules,
 ): Worlds {
   const ordered = [...interventions].sort((a, b) => a.order - b.order);
+  const history = applyRevisions(level, revisions);
 
   // ---- PAST -------------------------------------------------------------
-  const pastInstances: EntityInstance[] = level.entities
+  const pastInstances: EntityInstance[] = history.entities
     .filter((e) => (e.era ?? 'both') !== 'future')
     .map(({ era: _era, ...e }) => e);
 
@@ -47,11 +52,11 @@ export function resolveWorlds(
   }
 
   // ---- FUTURE -----------------------------------------------------------
-  const env = { temperature: 0, ...level.env };
-  const ctx: TimelineContext = { level, interventions: ordered, past: pastInstances, env };
+  const env = { temperature: 0, ...history.env };
+  const ctx: TimelineContext = { level, revisions, interventions: ordered, past: pastInstances, env };
 
   const survivesToFuture = new Set(
-    level.entities.filter((e) => (e.era ?? 'both') === 'past').map((e) => e.id),
+    history.entities.filter((e) => (e.era ?? 'both') === 'past').map((e) => e.id),
   );
   const aged: EntityInstance[] = [];
   for (const e of pastInstances) {
@@ -60,20 +65,38 @@ export function resolveWorlds(
     const next = kind?.age ? kind.age(e, ctx) : [e];
     for (const n of next) aged.push({ ...n, sourceInterventionId: n.sourceInterventionId ?? e.sourceInterventionId });
   }
-  for (const e of level.entities) {
+  for (const e of history.entities) {
     if (e.era === 'future') {
       const { era: _era, ...rest } = e;
       aged.push(rest);
     }
+  }
+  // History books stand in the future, where the future player can rewrite them.
+  for (const r of level.records ?? []) {
+    aged.push({ id: `record:${r.id}`, kind: 'history-book', x: r.x - 16, y: r.y - 46, w: 32, h: 46, props: { recordId: r.id } });
   }
 
   const draft: FutureDraft = { entities: aged, env };
   for (const rule of rules) rule.apply(draft, ctx);
 
   return {
-    past: toWorld('past', level, pastInstances, { temperature: 0, ...level.env }, registry),
+    past: toWorld('past', level, pastInstances, { temperature: 0, ...history.env }, registry),
     future: toWorld('future', level, draft.entities, draft.env, registry),
   };
+}
+
+/** The level as it "always was", given which version of each history record is chosen. */
+export function applyRevisions(level: LevelDef, revisions: Readonly<Revisions>): { entities: LevelEntity[]; env: Record<string, number> } {
+  let entities = [...level.entities];
+  let env = { ...level.env };
+  for (const record of level.records ?? []) {
+    const variant = record.variants[revisions[record.id] ?? 0] ?? record.variants[0];
+    if (!variant) continue;
+    if (variant.remove?.length) entities = entities.filter((e) => !variant.remove!.includes(e.id));
+    if (variant.add) entities.push(...variant.add);
+    if (variant.env) env = { ...env, ...variant.env };
+  }
+  return { entities, env };
 }
 
 function toWorld(

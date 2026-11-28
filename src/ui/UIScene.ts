@@ -14,6 +14,8 @@ export class UIScene extends Phaser.Scene {
   private exitMarks!: Record<Era, Phaser.GameObjects.Text>;
   private toasts: Phaser.GameObjects.Text[] = [];
   private overlay?: Phaser.GameObjects.Container;
+  private recordPanel!: Phaser.GameObjects.Container;
+  private recordText!: Phaser.GameObjects.Text;
   private restartArmedUntil = 0;
 
   constructor() {
@@ -45,7 +47,15 @@ export class UIScene extends Phaser.Scene {
       this.add.text(12, vp.y + 32, keys, { fontFamily: FONT, fontSize: '12px', color: era === 'past' ? '#7a5537' : '#9fc6d4' });
       return this.add.text(GAME_WIDTH - 12, vp.y + 10, '', { fontFamily: FONT, fontSize: '14px', color: '#ffffff', backgroundColor: '#00000066', padding: { x: 6, y: 3 } }).setOrigin(1, 0);
     };
-    this.exitMarks = { past: label('past', 'WASD · Q switch · E use'), future: label('future', '← ↑ → ↓') };
+    this.exitMarks = { past: label('past', 'WASD · Q switch · E use item'), future: label('future', '← ↑ → ↓ · ENTER rewrite history') };
+
+    // History book prompt (bottom of the future view)
+    const fy = VIEWPORTS.future.y + VIEWPORTS.future.h;
+    this.recordText = this.add.text(GAME_WIDTH / 2, fy - 16, '', {
+      fontFamily: FONT, fontSize: '14px', color: '#3b2a17', align: 'center', lineSpacing: 6, wordWrap: { width: 820 },
+    }).setOrigin(0.5, 1);
+    const paper = this.add.rectangle(GAME_WIDTH / 2, fy - 8, 880, 10, 0xf3e6c4, 0.96).setOrigin(0.5, 1).setStrokeStyle(2, 0x6b4a2f);
+    this.recordPanel = this.add.container(0, 0, [paper, this.recordText]).setDepth(40).setVisible(false);
 
     const offs = [
       s.on('level:loaded', ({ level, index, total }) => {
@@ -59,6 +69,13 @@ export class UIScene extends Phaser.Scene {
       s.on('toast', ({ text, tone }) => this.toast(text, tone)),
       s.on('exits:changed', (atExit) => this.renderExits(atExit)),
       s.on('level:complete', ({ isLast }) => this.showComplete(isLast)),
+      s.on('record:focus', (focus) => {
+        if (!focus) return void this.recordPanel.setVisible(false);
+        this.recordText.setText(`📖 ${focus.record.title.toUpperCase()}\nIt says: “${focus.current}”\nENTER  rewrite as: “${focus.next}”`);
+        const paper = this.recordPanel.getAt(0) as Phaser.GameObjects.Rectangle;
+        paper.setSize(880, this.recordText.height + 18).setOrigin(0.5, 1);
+        this.recordPanel.setVisible(true);
+      }),
     ];
     this.events.once('shutdown', () => offs.forEach((off) => off()));
 

@@ -20,7 +20,7 @@ export class MenuScene extends Phaser.Scene {
 
     const controls = [
       'PAST (top)      W A S D  move/jump/climb    Q switch item    E use item',
-      'FUTURE (bottom) ← ↑ → ↓  move/jump/climb',
+      'FUTURE (bottom) ← ↑ → ↓  move/jump/climb    ENTER rewrite a history book',
       'R reset level (items come back)     K K restart whole campaign',
     ].join('\n');
     this.add.text(cx, 390, controls, { fontFamily: 'monospace', fontSize: '17px', color: '#ffffff', align: 'left', lineSpacing: 10 }).setOrigin(0.5);

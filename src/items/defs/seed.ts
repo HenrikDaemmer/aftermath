@@ -5,7 +5,7 @@ import type { EntityKindDef, ItemDef } from '../../shared/types';
  * ancient oak with a climbable trunk and a wide canopy you can walk on.
  */
 const TREE_HEIGHT = 200;
-const CANOPY_WIDTH = 340;
+const CANOPY_WIDTH = 420;
 
 export const item: ItemDef = {
   id: 'seed',

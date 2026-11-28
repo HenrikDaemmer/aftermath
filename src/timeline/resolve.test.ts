@@ -41,10 +41,32 @@ describe('resolveWorlds', () => {
   });
 
   it('runs rules: warmth melts ice in the future only', () => {
-    const icy: LevelDef = { ...crossing, id: 'icy', env: { temperature: 5 }, entities: [{ id: 'i', kind: 'ice', x: 0, y: 0, w: 10, h: 10 }] };
+    const icy: LevelDef = { ...crossing, id: 'icy', records: [], env: { temperature: 5 }, entities: [{ id: 'i', kind: 'ice', x: 0, y: 0, w: 10, h: 10 }] };
     const { past, future } = resolveWorlds(icy, []);
     expect(kinds(past.entities)).toEqual(['ice']);
     expect(kinds(future.entities)).toEqual(['water']);
+  });
+
+  it('rewriting history changes the past, and therefore the future', () => {
+    const original = resolveWorlds(crossing, []);
+    const rewritten = resolveWorlds(crossing, [], { 'raven-cliff': 1 });
+    expect(original.past.entities.some((e) => e.kind === 'carved-steps')).toBe(false);
+    expect(rewritten.past.entities.filter((e) => e.kind === 'carved-steps')).toHaveLength(3);
+    // stone lasts a century
+    expect(rewritten.future.entities.filter((e) => e.kind === 'carved-steps')).toHaveLength(3);
+    // the chronicle itself only exists in the future
+    expect(rewritten.future.entities.some((e) => e.kind === 'history-book')).toBe(true);
+    expect(rewritten.past.entities.some((e) => e.kind === 'history-book')).toBe(false);
+  });
+
+  it('a history variant can remove baseline entities from both eras', () => {
+    const lvl: LevelDef = {
+      ...crossing,
+      records: [{ id: 'r', title: 't', x: 0, y: 0, variants: [{ text: 'a' }, { text: 'b', remove: ['river'] }] }],
+    };
+    const { past, future } = resolveWorlds(lvl, [], { r: 1 });
+    expect(past.entities.some((e) => e.id === 'river')).toBe(false);
+    expect(future.entities.some((e) => e.id === 'river')).toBe(false);
   });
 
   it('diff reports what appeared and vanished', () => {

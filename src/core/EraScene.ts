@@ -53,10 +53,16 @@ export class EraScene extends Phaser.Scene {
 
     const offs = [
       session.on('level:loaded', () => this.scene.restart()),
-      session.on('worlds:changed', ({ worlds, diff, intervention }) => {
-        const delay = this.era === 'future' ? RIPPLE_DELAY_MS : 0;
-        this.view.applyDiff(diff[this.era], worlds[this.era], delay);
-        if (this.era === 'future') this.timeRipple(intervention.x, intervention.y);
+      session.on('worlds:changed', ({ worlds, diff, cause }) => {
+        // The era that acted changes instantly; the other one a beat later, with a ripple.
+        const isEcho = cause.era !== this.era;
+        const mine = diff[this.era];
+        this.view.applyDiff(mine, worlds[this.era], isEcho ? RIPPLE_DELAY_MS : 0);
+        if (isEcho && (mine.added.length || mine.removed.length)) {
+          const focus = mine.added[0] ?? mine.removed[0];
+          const at = cause.era === 'past' ? cause.at : { x: focus.x + focus.w / 2, y: focus.y + focus.h };
+          this.timeRipple(at.x, at.y);
+        }
       }),
     ];
     this.events.once('shutdown', () => offs.forEach((off) => off()));
@@ -79,6 +85,17 @@ export class EraScene extends Phaser.Scene {
     session.setAtExit(this.era, overlaps(p.bounds, world.exit));
 
     if (this.era === 'past' && !frozen) this.updatePastPlayer();
+    if (this.era === 'future') this.updateFuturePlayer(frozen);
+  }
+
+  /** History books: stand at one and press the use key to rewrite it. Future only. */
+  private updateFuturePlayer(frozen: boolean): void {
+    const session = getSession();
+    const book = frozen ? undefined : this.view.touchingTag(this.player.bounds, 'history');
+    session.setFocusedRecord(book ? String(book.props?.recordId) : null);
+    if (book && this.keys.use && Phaser.Input.Keyboard.JustDown(this.keys.use)) {
+      if (session.rewriteFocused()) this.cameras.main.shake(120, 0.003);
+    }
   }
 
   /** Item selection, ghost preview and placement. Past only. */

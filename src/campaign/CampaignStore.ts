@@ -1,4 +1,4 @@
-import type { CampaignState, Facing, Intervention, ItemId } from '../shared/types';
+import type { CampaignState, Facing, Intervention, ItemId, Revisions } from '../shared/types';
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -12,7 +12,8 @@ export interface StorageLike {
  * - `inventory` is what you had when the current level started (committed).
  * - `interventions` are what you have used in the current level (uncommitted).
  * - available items = inventory minus one copy per intervention.
- * - resetLevel()    drops interventions: items come back.
+ * - `revisions` are the history records the future player rewrote in this level.
+ * - resetLevel()    drops interventions and revisions: items come back.
  * - completeLevel() commits: used items are gone for good.
  * - restart()       back to the starting inventory and level 0.
  *
@@ -52,6 +53,18 @@ export class CampaignStore {
     return this.s.interventions.map((iv) => iv.itemId);
   }
 
+  get revisions(): Revisions {
+    return this.s.revisions ?? {};
+  }
+
+  /** Future player rewrites a history record: move to its next variant (wrapping). */
+  rewrite(recordId: string, variantCount: number): number {
+    const next = ((this.revisions[recordId] ?? 0) + 1) % Math.max(1, variantCount);
+    this.s = { ...this.s, revisions: { ...this.revisions, [recordId]: next } };
+    this.save();
+    return next;
+  }
+
   use(itemId: ItemId, x: number, y: number, facing: Facing): Intervention {
     if (!this.available().includes(itemId)) throw new Error(`Item "${itemId}" is not available`);
     const iv: Intervention = {
@@ -68,7 +81,7 @@ export class CampaignStore {
   }
 
   resetLevel(): void {
-    this.s = { ...this.s, interventions: [] };
+    this.s = { ...this.s, interventions: [], revisions: {} };
     this.save();
   }
 
@@ -78,6 +91,7 @@ export class CampaignStore {
       ...this.s,
       inventory: this.available(),
       interventions: [],
+      revisions: {},
       levelIndex: Math.min(next, levelCount - 1),
       completed: next >= levelCount,
     };
@@ -90,7 +104,7 @@ export class CampaignStore {
   }
 
   private fresh(): CampaignState {
-    return { version: 1, levelIndex: 0, inventory: [...this.startingInventory], interventions: [], nextInterventionId: 1, completed: false };
+    return { version: 1, levelIndex: 0, inventory: [...this.startingInventory], interventions: [], revisions: {}, nextInterventionId: 1, completed: false };
   }
 
   private load(): CampaignState | null {

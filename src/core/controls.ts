@@ -4,7 +4,7 @@ import type { Era } from '../shared/types';
 /** Key bindings per player. Change keys here only. */
 export const BINDINGS: Record<Era, { left: string; right: string; up: string; down: string; use?: string; cycle?: string }> = {
   past: { left: 'A', right: 'D', up: 'W', down: 'S', use: 'E', cycle: 'Q' },
-  future: { left: 'LEFT', right: 'RIGHT', up: 'UP', down: 'DOWN' },
+  future: { left: 'LEFT', right: 'RIGHT', up: 'UP', down: 'DOWN', use: 'ENTER' },
 };
 
 export interface PlayerKeys {

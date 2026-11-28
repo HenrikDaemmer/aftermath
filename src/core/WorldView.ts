@@ -42,6 +42,11 @@ export class WorldView {
     return this.world.entities.find((e) => e.collision === type && overlaps(r, e));
   }
 
+  /** Does `r` touch any entity carrying this tag? */
+  touchingTag(r: Rect, tag: string): EntityState | undefined {
+    return this.world.entities.find((e) => e.tags?.includes(tag) && overlaps(r, e));
+  }
+
   private addEntity(e: EntityState, animate: boolean, delayMs = 0): void {
     const view = drawEntity(this.scene, e, this.era);
     const live: Live = { e, view };
