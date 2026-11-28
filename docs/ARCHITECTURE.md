@@ -8,14 +8,15 @@ new item or level never requires touching player movement or rendering.
 **The future is a pure function of the past.**
 
 ```
-LevelDef + Intervention[]  ──resolveWorlds()──►  { past: WorldState, future: WorldState }
+LevelDef + Revisions + Intervention[]  ──resolveWorlds()──►  { past: WorldState, future: WorldState }
          ▲                                                   │
          │ campaign state (the only mutable game state)      ▼
    CampaignStore ◄── Session ──events──►  EraScene ×2 (render + physics),  UIScene
 ```
 
 * `CampaignStore` holds the only authoritative state: level index, committed
-  inventory, and the interventions made in the current level.
+  inventory, the interventions made in the current level, and the history
+  revisions the future player made in it.
 * `resolveWorlds()` rebuilds both eras from scratch every time an item is used.
   It is deterministic and has no Phaser dependency, so it is unit-tested in Node.
 * `WorldView` diffs old vs new world by entity id and animates what changed.
@@ -73,6 +74,8 @@ those types needs zero engine changes. If an idea needs a new collision type
 
 ## How the future is computed
 
+0. **History** = level entities with each history record's chosen variant applied
+   (variants add or remove baseline entities, or change the environment).
 1. **Past** = level entities with `era` `both` or `past`, plus `item.create(iv)` for each intervention.
 2. **Age**: every past entity goes through its kind's `age()` (default: unchanged).
    Sapling → oak trunk + canopy. Wood bridge → rotten stumps. Stone → mossy stone.
@@ -80,6 +83,21 @@ those types needs zero engine changes. If an idea needs a new collision type
 3. **Rules** run in `order` over the aged list and the environment (`env.temperature`,
    `env.waterLevel`, …). Example: `warming-melts-ice` turns ice into water when warm.
 4. Each instance is resolved against its kind into an `EntityState`.
+
+History books themselves are added to the future as `history-book` entities.
+
+## How the future changes the past (history books)
+
+Causality must not loop, so the future never edits the past directly. Instead
+the future player changes **which version of history is true**. A
+`HistoryRecord` on the level has `variants`; variant 0 is the original. The
+chosen variant changes the level's baseline, so the past changes, and the
+future is re-derived from that new past like always. Example: rewriting
+"Nobody found a way up Raven Cliff" to "Villagers carved steps" adds stone
+steps to the past, and because stone lasts they exist in the future too.
+
+Good records have trade-offs: "the dam was built" floods the valley but
+powers the mill; "the forest was protected" keeps trees but blocks the road.
 
 Keep it deterministic: no `Math.random()`, no time, no reading outside the context.
 

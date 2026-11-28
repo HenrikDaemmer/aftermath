@@ -1,4 +1,4 @@
-import type { EntityInstance, Era, Facing, Intervention, ItemDef, ItemId, LevelDef, WorldDiff } from '../shared/types';
+import type { EntityInstance, Era, Facing, HistoryRecord, Intervention, ItemId, LevelDef, Vec2, WorldDiff } from '../shared/types';
 import { Emitter } from '../shared/emitter';
 import { CampaignStore } from '../campaign/CampaignStore';
 import { STARTING_INVENTORY } from '../campaign/config';
@@ -13,8 +13,13 @@ export type ToastTone = 'info' | 'warn' | 'success' | 'time';
 export interface SessionEvents extends Record<string, unknown> {
   /** A level (re)started: rebuild both eras from scratch, respawn players. */
   'level:loaded': { level: LevelDef; worlds: Worlds; index: number; total: number };
-  /** An intervention changed the worlds: animate the diff. */
-  'worlds:changed': { worlds: Worlds; diff: Record<Era, WorldDiff>; intervention: Intervention; item: ItemDef };
+  /**
+   * The worlds changed: animate the diff. `cause` says which era acted and
+   * where, so the OTHER era can show the time ripple there.
+   */
+  'worlds:changed': { worlds: Worlds; diff: Record<Era, WorldDiff>; cause: { era: Era; at: Vec2 } };
+  /** The future player is standing at a history book (or left it: null). */
+  'record:focus': { record: HistoryRecord; current: string; next: string } | null;
   'inventory:changed': { available: ItemId[]; used: ItemId[]; selected: ItemId | null };
   toast: { text: string; tone: ToastTone };
   'exits:changed': Record<Era, boolean>;
@@ -31,6 +36,7 @@ export class Session extends Emitter<SessionEvents> {
   worlds!: Worlds;
   selectedIndex = 0;
   atExit: Record<Era, boolean> = { past: false, future: false };
+  focusedRecord: string | null = null;
   levelComplete = false;
 
   constructor(readonly levels: LevelDef[] = allLevels, store = new CampaignStore(STARTING_INVENTORY)) {
@@ -49,7 +55,8 @@ export class Session extends Emitter<SessionEvents> {
 
   loadCurrentLevel(): void {
     this.level = this.levels[this.levelIndex];
-    this.worlds = resolveWorlds(this.level, this.store.state.interventions);
+    this.worlds = this.resolve();
+    this.focusedRecord = null;
     this.atExit = { past: false, future: false };
     this.levelComplete = false;
     this.clampSelection();
@@ -91,15 +98,58 @@ export class Session extends Emitter<SessionEvents> {
       this.emit('toast', { text: `${item.name}: ${reason}`, tone: 'warn' });
       return false;
     }
-    const intervention = this.store.use(id, x, y, facing);
-    const prev = this.worlds;
-    this.worlds = resolveWorlds(this.level, this.store.state.interventions);
-    const diff = { past: diffWorlds(prev.past, this.worlds.past), future: diffWorlds(prev.future, this.worlds.future) };
+    this.store.use(id, x, y, facing);
+    this.recompute({ era: 'past', at: { x, y } });
     this.clampSelection();
-    this.emit('worlds:changed', { worlds: this.worlds, diff, intervention, item });
     this.emitInventory();
     if (item.story) this.emit('toast', { text: item.story, tone: 'time' });
     return true;
+  }
+
+  // ---- history (future -> past) --------------------------------------------
+
+  record(id: string): HistoryRecord | undefined {
+    return this.level.records?.find((r) => r.id === id);
+  }
+
+  /** Called every frame by the future scene with the record the player stands at, if any. */
+  setFocusedRecord(id: string | null): void {
+    if (id === this.focusedRecord) return;
+    this.focusedRecord = id;
+    this.emitFocus();
+  }
+
+  /** Future player rewrites the focused history record. */
+  rewriteFocused(): boolean {
+    const record = this.focusedRecord ? this.record(this.focusedRecord) : undefined;
+    if (!record || this.levelComplete || record.variants.length < 2) return false;
+    const variant = this.store.rewrite(record.id, record.variants.length);
+    const changed = this.recompute({ era: 'future', at: { x: record.x, y: record.y } });
+    this.emit('toast', { text: `History rewritten: “${record.variants[variant].text}”`, tone: 'time' });
+    if (!changed) this.emit('toast', { text: 'Nothing visible changed in the past… yet.', tone: 'info' });
+    this.emitFocus();
+    return true;
+  }
+
+  private emitFocus(): void {
+    const record = this.focusedRecord ? this.record(this.focusedRecord) : undefined;
+    if (!record) return this.emit('record:focus', null);
+    const i = this.store.revisions[record.id] ?? 0;
+    this.emit('record:focus', { record, current: record.variants[i].text, next: record.variants[(i + 1) % record.variants.length].text });
+  }
+
+  private resolve(): Worlds {
+    return resolveWorlds(this.level, this.store.state.interventions, this.store.revisions);
+  }
+
+  /** Re-derive both eras and broadcast the diff. Returns whether the other era changed. */
+  private recompute(cause: { era: Era; at: Vec2 }): boolean {
+    const prev = this.worlds;
+    this.worlds = this.resolve();
+    const diff = { past: diffWorlds(prev.past, this.worlds.past), future: diffWorlds(prev.future, this.worlds.future) };
+    this.emit('worlds:changed', { worlds: this.worlds, diff, cause });
+    const other = diff[cause.era === 'past' ? 'future' : 'past'];
+    return other.added.length + other.removed.length > 0;
   }
 
   // ---- level flow ----------------------------------------------------------
@@ -125,10 +175,14 @@ export class Session extends Emitter<SessionEvents> {
 
   resetLevel(): void {
     const recovered = this.store.usedThisLevel().length;
+    const rewrites = Object.values(this.store.revisions).some((v) => v > 0);
     this.store.resetLevel();
     this.loadCurrentLevel();
+    const parts = ['Level reset.'];
+    if (recovered) parts.push(`${recovered} item${recovered > 1 ? 's' : ''} recovered.`);
+    if (rewrites) parts.push('History restored.');
     this.emit('toast', {
-      text: recovered ? `Level reset. ${recovered} item${recovered > 1 ? 's' : ''} recovered.` : 'Level reset.',
+      text: parts.join(' '),
       tone: 'info',
     });
   }

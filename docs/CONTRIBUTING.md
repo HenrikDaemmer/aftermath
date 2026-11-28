@@ -59,6 +59,26 @@ Each era is 336px tall on screen; levels can be wider than 1280 (the camera foll
 Use `era: 'past' | 'future'` on an entity for baseline differences nobody caused.
 The sandbox has `order: 99` so real levels go before it.
 
+## Add a history book (future → past)
+
+Add `records` to a level. The future player rewrites it with Enter.
+
+```ts
+records: [{
+  id: 'raven-cliff',
+  title: 'Town Chronicle, 1926',
+  x: 210, y: 270,                       // where the lectern stands in the future
+  variants: [
+    { text: 'Nobody ever found a way up Raven Cliff.' },                 // original
+    { text: 'Villagers carved steps into Raven Cliff.', add: [/* level entities */] },
+    // also possible: remove: ['entity-id'], env: { temperature: 2 }
+  ],
+}],
+```
+
+Also fill in `designNotes` and `exampleSolution`, then run `npm run level:report`
+so the report (and any outside reviewer) sees the intended solution.
+
 ## Add art
 
 Drop files in `public/assets/`, load them in `BootScene.preload()`, and set

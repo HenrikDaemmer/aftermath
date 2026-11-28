@@ -10,14 +10,17 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "level:report": "vite-node scripts/level-report.ts"
   },
   "dependencies": {
     "phaser": "3.90.0"
   },
   "devDependencies": {
+    "@types/node": "^22.20.7",
     "typescript": "~5.9.3",
     "vite": "^6.4.1",
+    "vite-node": "^3.2.4",
     "vitest": "^3.2.4"
   }
 }

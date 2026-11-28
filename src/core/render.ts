@@ -144,6 +144,17 @@ export function drawEntity(scene: Phaser.Scene, e: EntityState, era: Era): Phase
       g.fillRect(ox + 2, oy, 6, h + 10 + r() * 10);
       break;
     }
+    case 'book': {
+      // Lectern with an open, glowing chronicle.
+      const glow = scene.add.ellipse(0, oy + 4, w + 34, 30, 0xfff1b0, 0.25);
+      c.addAt(glow, 0);
+      scene.tweens.add({ targets: glow, alpha: 0.05, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+      g.fillStyle(col, 1).fillRect(-4, oy + 12, 8, h - 12).fillRect(ox + 4, -4, w - 8, 4);
+      g.fillStyle(mix(col, 0x000000, 0.25), 1).fillTriangle(ox, oy + 14, ox + w, oy + 6, ox + w, oy + 14).fillRect(ox, oy + 14, w, 3);
+      g.fillStyle(acc, 1).fillTriangle(ox + 2, oy + 12, 0, oy + 2, 0, oy + 10).fillTriangle(ox + w - 2, oy + 6, 0, oy + 2, 0, oy + 10);
+      g.lineStyle(1, mix(acc, 0x000000, 0.4), 1).lineBetween(ox + 6, oy + 9, -3, oy + 6).lineBetween(4, oy + 6, ox + w - 6, oy + 7);
+      break;
+    }
     case 'decor': {
       g.fillStyle(col, 1).fillRect(-3, oy, 6, h);
       g.fillStyle(acc, 1).fillRect(ox, oy + 2, w, 12);

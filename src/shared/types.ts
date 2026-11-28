@@ -8,12 +8,13 @@
  *
  * Data flow (one direction only):
  *
- *   LevelDef + Intervention[]  --timeline/resolve-->  { past: WorldState, future: WorldState }
+ *   LevelDef + Revisions (future player rewrote history)
+ *            + Intervention[] (past player used items)  --timeline/resolve-->  { past, future }
  *                                                              |
  *                                    core/ renders + collides  v
  *
  * The future is never edited directly. It is always re-derived from the
- * level's initial state plus the interventions the past player has made.
+ * level's initial state, the history revisions and the interventions.
  */
 
 export type Era = 'past' | 'future';
@@ -59,6 +60,7 @@ export type VisualShape =
   | 'stone'
   | 'sprout'
   | 'rubble'
+  | 'book'
   | 'decor';
 
 export interface VisualSpec {
@@ -81,7 +83,7 @@ export interface EntityInstance extends Rect {
   /** Key into the entity kind registry (items/kinds, items/defs). */
   kind: string;
   tags?: string[];
-  /** Free-form per-instance data, e.g. { height: 220 } for a tree. */
+  /** Free-form per-instance data, e.g. { height: 220 } for a tree, { recordId } for a history book. */
   props?: Record<string, number | string | boolean>;
   /** Set automatically for entities created by an item. */
   sourceInterventionId?: string;
@@ -137,7 +139,52 @@ export interface LevelDef {
   entities: LevelEntity[];
   /** Starting environment of the past. Rules may change it in the future. */
   env?: EnvState;
+  /** History records the FUTURE player can rewrite to change the past. */
+  records?: HistoryRecord[];
+  /** Intended solution and design intent, for teammates and reviewers (shown in the level report). */
+  designNotes?: string;
+  /** One known solution. Used by the level report (and handy for tests). */
+  exampleSolution?: {
+    items: { itemId: ItemId; x: number; y: number; facing: Facing }[];
+    revisions?: Revisions;
+  };
 }
+
+// ---------------------------------------------------------------------------
+// History records: how the FUTURE changes the PAST
+// ---------------------------------------------------------------------------
+
+/**
+ * One version of history. Choosing it changes the level's baseline: what was
+ * "always" there in the past. Because the past changed, the future is
+ * re-derived too, so causality stays one-directional and deterministic.
+ */
+export interface HistoryVariant {
+  /** What the chronicle says, e.g. "1926: Villagers carved steps into Raven Cliff." */
+  text: string;
+  /** Extra baseline entities that exist in this version of history. */
+  add?: LevelEntity[];
+  /** Ids of baseline level entities that never existed in this version. */
+  remove?: string[];
+  /** Overrides to the past environment in this version. */
+  env?: EnvState;
+}
+
+/**
+ * A history book (lectern) in the FUTURE. The future player stands at it and
+ * rewrites it, cycling through `variants`. Variant 0 is the original history.
+ */
+export interface HistoryRecord {
+  id: string;
+  title: string;
+  /** Where the lectern stands in the future (feet position, level pixels). */
+  x: number;
+  y: number;
+  variants: HistoryVariant[];
+}
+
+/** Chosen variant per record id, for the current level. Missing = 0. */
+export type Revisions = Record<string, number>;
 
 // ---------------------------------------------------------------------------
 // Items & entity kinds
@@ -171,6 +218,7 @@ export interface PlacementContext {
 /** Context passed to aging functions and rules. */
 export interface TimelineContext {
   level: LevelDef;
+  revisions: Readonly<Revisions>;
   interventions: readonly Intervention[];
   /** The resolved past, for reference. Do not mutate. */
   past: readonly EntityInstance[];
@@ -245,6 +293,8 @@ export interface CampaignState {
   inventory: ItemId[];
   /** Interventions made in the current, unfinished level. */
   interventions: Intervention[];
+  /** History rewrites made by the future player in the current level. */
+  revisions?: Revisions;
   nextInterventionId: number;
   completed: boolean;
 }

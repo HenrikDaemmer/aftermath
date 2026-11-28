@@ -29,6 +29,19 @@ describe('CampaignStore', () => {
     expect(s.available()).toEqual(['a', 'b', 'c']);
   });
 
+  it('cycles history revisions and forgets them on reset and level completion', () => {
+    const s = new CampaignStore(['a'], memory());
+    expect(s.rewrite('r', 2)).toBe(1);
+    expect(s.rewrite('r', 2)).toBe(0);
+    s.rewrite('r', 2);
+    expect(s.revisions).toEqual({ r: 1 });
+    s.resetLevel();
+    expect(s.revisions).toEqual({});
+    s.rewrite('r', 3);
+    s.completeLevel(3);
+    expect(s.revisions).toEqual({});
+  });
+
   it('persists across instances', () => {
     const storage = memory();
     const s1 = new CampaignStore(['a', 'b'], storage);
