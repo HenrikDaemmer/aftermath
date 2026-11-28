@@ -1,12 +1,12 @@
-# CAMHack2026
+# aftermath
 
-Hackathon project — idea TBD.
+CAMHack 2026 hackathon project — idea TBD.
 
 ## Getting started
 
 ```bash
-git clone https://github.com/HenrikDaemmer/CAMHack2026.git
-cd CAMHack2026
+git clone https://github.com/HenrikDaemmer/aftermath.git
+cd aftermath
 ```
 
 ## Working together
