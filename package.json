@@ -1,0 +1,23 @@
+{
+  "name": "aftermath",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Co-op 2D time-split puzzle platformer. Two players, one landscape, 100 years apart.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "phaser": "3.90.0"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3",
+    "vite": "^6.4.1",
+    "vitest": "^3.2.4"
+  }
+}
