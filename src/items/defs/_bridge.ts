@@ -8,6 +8,7 @@ export function bridgeCanPlace(ctx: PlacementContext): string | null {
   if (!ctx.onGround) return 'Land first';
   // There must be a gap just ahead of the player.
   const probeX = ctx.x + ctx.facing * 40;
+  if (probeX < 0 || probeX > ctx.past.width) return 'Nothing to bridge here';
   if (ctx.isSolidAt(probeX, ctx.y + 6)) return 'Stand at the edge of a gap';
   return null;
 }

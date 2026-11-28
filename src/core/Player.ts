@@ -2,27 +2,41 @@ import Phaser from 'phaser';
 import type { Facing, Rect } from '../shared/types';
 import { PHYSICS, PLAYER_SIZE } from '../shared/constants';
 import type { PlayerKeys } from './controls';
+import { TEX_SCALE } from './display';
 
 /**
  * Platformer character: run, jump (with coyote time and jump buffering), climb.
  * Knows nothing about items or eras. The scene tells it when it overlaps
  * something climbable.
+ *
+ * The physics sprite is invisible and never scaled, so squash/stretch can
+ * never change the hitbox. `visual` is what you see; it follows the body.
  */
 export class Player {
   readonly sprite: Phaser.Physics.Arcade.Sprite;
+  readonly visual: Phaser.GameObjects.Image;
   facing: Facing = 1;
   climbing = false;
   private lastGrounded = -Infinity;
   private jumpPressedAt = -Infinity;
   private wasGrounded = true;
+  private squashX = 1;
+  private squashY = 1;
 
   constructor(private scene: Phaser.Scene, feetX: number, feetY: number, texture: string, private keys: PlayerKeys) {
-    this.sprite = scene.physics.add.sprite(feetX, feetY - PLAYER_SIZE.h / 2, texture);
-    this.sprite.setDepth(10);
+    const { w, h } = PLAYER_SIZE;
+    this.sprite = scene.physics.add.sprite(feetX, feetY - h / 2, '__DEFAULT').setVisible(false);
     this.sprite.setCollideWorldBounds(true);
     const body = this.body;
-    body.setSize(PLAYER_SIZE.w, PLAYER_SIZE.h);
+    body.setSize(w, h);
     body.setMaxVelocityY(900);
+
+    this.visual = scene.add.image(feetX, feetY, texture).setOrigin(0.5, 1).setDepth(10);
+    this.applyScale();
+    // Sync after physics has moved the body this frame.
+    const sync = () => this.syncVisual();
+    scene.events.on(Phaser.Scenes.Events.POST_UPDATE, sync);
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.events.off(Phaser.Scenes.Events.POST_UPDATE, sync));
   }
 
   get body(): Phaser.Physics.Arcade.Body {
@@ -51,7 +65,7 @@ export class Player {
 
     const dir = (k.right.isDown ? 1 : 0) - (k.left.isDown ? 1 : 0);
     if (dir !== 0) this.facing = dir as Facing;
-    this.sprite.setFlipX(this.facing < 0);
+    this.visual.setFlipX(this.facing < 0);
 
     // --- climbing ---
     if (canClimb && (k.up.isDown || (k.down.isDown && !this.onGround))) this.climbing = true;
@@ -90,11 +104,35 @@ export class Player {
   respawn(feetX: number, feetY: number): void {
     this.climbing = false;
     this.body.reset(feetX, feetY - PLAYER_SIZE.h / 2);
-    this.sprite.setAlpha(0);
-    this.scene.tweens.add({ targets: this.sprite, alpha: 1, duration: 400, repeat: 2, yoyo: false });
+    this.syncVisual();
+    this.visual.setAlpha(0);
+    this.scene.tweens.add({ targets: this.visual, alpha: 1, duration: 400, repeat: 2, yoyo: false });
+  }
+
+  private syncVisual(): void {
+    const b = this.body;
+    if (!b) return;
+    this.visual.setPosition(b.center.x, b.bottom);
+  }
+
+  private applyScale(): void {
+    this.visual.setScale(this.squashX / TEX_SCALE, this.squashY / TEX_SCALE);
   }
 
   private squash(sx: number, sy: number): void {
-    this.scene.tweens.add({ targets: this.sprite, scaleX: sx, scaleY: sy, duration: 70, yoyo: true, ease: 'Quad.out' });
+    this.scene.tweens.add({
+      targets: this,
+      squashX: sx,
+      squashY: sy,
+      duration: 70,
+      yoyo: true,
+      ease: 'Quad.out',
+      onUpdate: () => this.applyScale(),
+      onComplete: () => {
+        this.squashX = 1;
+        this.squashY = 1;
+        this.applyScale();
+      },
+    });
   }
 }

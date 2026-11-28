@@ -61,7 +61,12 @@ export type VisualShape =
   | 'sprout'
   | 'rubble'
   | 'book'
-  | 'decor';
+  | 'decor'
+  | 'statue'
+  | 'plaque'
+  | 'key'
+  | 'bars'
+  | 'facade';
 
 export interface VisualSpec {
   shape: VisualShape;
@@ -141,6 +146,25 @@ export interface LevelDef {
   env?: EnvState;
   /** History records the FUTURE player can rewrite to change the past. */
   records?: HistoryRecord[];
+  /**
+   * How society reacted to the past (future-only consequences), the chronicle
+   * and its end-of-level reveal. See timeline/history.ts.
+   */
+  history?: HistoryDef;
+  /** The two years shown for this level. Default 1926 / 2026. */
+  years?: { past: number; future: number };
+  /**
+   * Tutorial levels show the future consequences of past actions (ripple,
+   * 2026 preview, story toasts). Puzzle levels hide them: the future simply
+   * IS different and players have to notice. Default false.
+   */
+  revealConsequences?: boolean;
+  /** First-time prompts per player, shown until that player first acts. */
+  tutorial?: Partial<Record<Era, string>>;
+  /** Items added to the campaign inventory the first time this level is played. */
+  grants?: ItemId[];
+  /** Exits that need something first, e.g. the future player must carry a key. */
+  exitRequires?: Partial<Record<Era, { pickup: string; lockedText: string }>>;
   /** Intended solution and design intent, for teammates and reviewers (shown in the level report). */
   designNotes?: string;
   /** One known solution. Used by the level report (and handy for tests). */
@@ -185,6 +209,100 @@ export interface HistoryRecord {
 
 /** Chosen variant per record id, for the current level. Missing = 0. */
 export type Revisions = Record<string, number>;
+
+// ---------------------------------------------------------------------------
+// Historical causality: how society reacted (future only)
+// ---------------------------------------------------------------------------
+
+/**
+ * A historical development the future player can rewrite, e.g. "post-war
+ * reconstruction prioritised [modernisation / cultural preservation]".
+ * Option 0 is the default. The chosen index is stored in Revisions under `id`.
+ */
+export interface HistoryVariable {
+  id: string;
+  options: { id: string; text: string }[];
+}
+
+/**
+ * One page of the chronicle, standing on a lectern in the FUTURE. `text`
+ * embeds editable phrases as {variableId}. Keep it to 1-2 sentences.
+ */
+export interface HistoryPassage {
+  id: string;
+  title: string;
+  /** Lectern position (feet), level pixels. */
+  x: number;
+  y: number;
+  text: string;
+  /** A vague archive note shown under the passage during play. */
+  note?: string;
+}
+
+/** A fact about what the PAST player did, derived from interventions. */
+export interface HistoryFact {
+  id: string;
+  item: ItemId;
+  /** Only counts if the item was used while touching this past entity. */
+  inside?: string;
+}
+
+/**
+ * A condition over the historical state. Every given part must match.
+ * Choice values may be option ids (variables) or variant indexes (records);
+ * an array means "any of these".
+ */
+export interface HistoryCondition {
+  choice?: Record<string, string | number | (string | number)[]>;
+  fact?: Record<string, boolean>;
+  fate?: Record<string, string | string[]>;
+  any?: HistoryCondition[];
+  not?: HistoryCondition;
+}
+
+/** Future-only changes: baseline/aged entities removed, new ones added. */
+export interface WorldChange {
+  add?: LevelEntity[];
+  remove?: string[];
+}
+
+/**
+ * What became of one subject (a statue, a building…). `rules` are checked in
+ * order and the first match picks the state; map every combination onto a
+ * handful of hand-authored states instead of simulating.
+ */
+export interface HistoryFate {
+  id: string;
+  rules: { when?: HistoryCondition; state: string }[];
+  states: Record<string, WorldChange>;
+}
+
+export interface ChronicleEntry {
+  year: number | string;
+  text: string;
+  when?: HistoryCondition;
+  /** Shown instead of `text` during play (vague). Omit to keep the entry secret until the end. */
+  vague?: string;
+}
+
+export interface HistoryDef {
+  variables?: HistoryVariable[];
+  passages?: HistoryPassage[];
+  facts?: HistoryFact[];
+  fates?: HistoryFate[];
+  /** Extra consequences, typically combinations (an item AND a historical choice). */
+  effects?: { when: HistoryCondition; change: WorldChange }[];
+  /** Deterministic event chain. Text may use {past}, {future} and {gap}. */
+  chronicle?: ChronicleEntry[];
+}
+
+/** The evaluated historical state of a timeline. */
+export interface HistoryState {
+  facts: Record<string, boolean>;
+  /** Variable id -> option id; record id -> variant index (as string). */
+  choices: Record<string, string>;
+  fates: Record<string, string>;
+}
 
 // ---------------------------------------------------------------------------
 // Items & entity kinds
@@ -247,8 +365,10 @@ export interface ItemDef {
   name: string;
   description: string;
   icon: { color: number; glyph: string };
-  /** Shown when the item is used: what the future player will discover. */
+  /** Shown when the item is used: what the future player will discover. Only on levels that reveal consequences. */
   story?: string;
+  /** Shown to the past player when used, on every level. Must not spoil the future. */
+  usedText?: string;
   /** Return null if placement is allowed here, otherwise a short reason. */
   canPlace(ctx: PlacementContext): string | null;
   /** Past-world entities created by this intervention. MUST be deterministic. */
@@ -295,6 +415,8 @@ export interface CampaignState {
   interventions: Intervention[];
   /** History rewrites made by the future player in the current level. */
   revisions?: Revisions;
+  /** Level ids whose `grants` were already added to the inventory. */
+  granted?: string[];
   nextInterventionId: number;
   completed: boolean;
 }

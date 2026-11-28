@@ -1,5 +1,6 @@
 import type {
   EntityInstance,
+  HistoryState,
   EntityState,
   Era,
   FutureDraft,
@@ -13,10 +14,13 @@ import type {
 } from '../shared/types';
 import { registry as defaultRegistry, type Registry } from '../items/registry';
 import { rules as defaultRules } from './rules';
+import { applyChanges, evaluateHistory, historyChanges } from './history';
 
 export interface Worlds {
   past: WorldState;
   future: WorldState;
+  /** Facts, history choices and fates of this timeline (for the chronicle). */
+  history: HistoryState;
 }
 
 /**
@@ -26,6 +30,7 @@ export interface Worlds {
  *   past   = history entities (era past|both) + entities created by each intervention
  *   future = every past entity aged by its kind's `age()` (default: unchanged)
  *            + level entities authored for the future
+ *            + how society reacted (level.history: fates and effects, future only)
  *            then every TimelineRule, in order
  *
  * Same level + revisions + interventions => same worlds. No hidden state.
@@ -72,16 +77,22 @@ export function resolveWorlds(
     }
   }
   // History books stand in the future, where the future player can rewrite them.
-  for (const r of level.records ?? []) {
-    aged.push({ id: `record:${r.id}`, kind: 'history-book', x: r.x - 16, y: r.y - 46, w: 32, h: 46, props: { recordId: r.id } });
+  const lecterns = [...(level.records ?? []), ...(level.history?.passages ?? [])];
+  for (const r of lecterns) {
+    aged.push({ id: `record:${r.id}`, kind: 'history-book', x: r.x - 16, y: r.y - 46, w: 32, h: 46, props: { recordId: r.id, title: r.title } });
   }
 
-  const draft: FutureDraft = { entities: aged, env };
+  // How society reacted to the past. Only ever edits the future.
+  const historyState = evaluateHistory(level, ordered, revisions, pastInstances);
+  const reacted = applyChanges(aged, historyChanges(level, historyState));
+
+  const draft: FutureDraft = { entities: reacted, env };
   for (const rule of rules) rule.apply(draft, ctx);
 
   return {
     past: toWorld('past', level, pastInstances, { temperature: 0, ...history.env }, registry),
     future: toWorld('future', level, draft.entities, draft.env, registry),
+    history: historyState,
   };
 }
 

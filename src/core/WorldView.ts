@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { CollisionType, EntityState, Era, Rect, WorldDiff, WorldState } from '../shared/types';
 import { overlaps } from '../shared/geometry';
 import { drawEntity, drawExit } from './render';
+import { TEX_SCALE } from './display';
 
 interface Live {
   e: EntityState;
@@ -17,6 +18,8 @@ export class WorldView {
   readonly solids: Phaser.Physics.Arcade.StaticGroup;
   readonly platforms: Phaser.Physics.Arcade.StaticGroup;
   private live = new Map<string, Live>();
+  /** Kinds that are drawn invisibly (e.g. a key the player already picked up). Presentation only. */
+  private hiddenKinds = new Set<string>();
   private world!: WorldState;
 
   constructor(private scene: Phaser.Scene, private era: Era) {
@@ -30,11 +33,19 @@ export class WorldView {
     for (const e of world.entities) this.addEntity(e, false);
   }
 
-  /** Animate a change. Removed things crumble; added things grow. */
-  applyDiff(diff: WorldDiff, world: WorldState, delayMs = 0): void {
+  /**
+   * Apply a change. Animated: removed things crumble, added things grow.
+   * Not animated: the world simply IS different (hidden consequences).
+   */
+  applyDiff(diff: WorldDiff, world: WorldState, delayMs = 0, animate = true): void {
     this.world = world;
-    for (const e of diff.removed) this.removeEntity(e.id, delayMs);
-    for (const e of diff.added) this.addEntity(e, true, delayMs);
+    for (const e of diff.removed) this.removeEntity(e.id, delayMs, animate);
+    for (const e of diff.added) this.addEntity(e, animate, delayMs);
+  }
+
+  hideKind(kind: string): void {
+    this.hiddenKinds.add(kind);
+    for (const l of this.live.values()) if (l.e.kind === kind) this.scene.tweens.add({ targets: l.view, alpha: 0, scale: 1.6, duration: 250 });
   }
 
   /** Does `r` touch any entity with this collision type? */
@@ -49,6 +60,7 @@ export class WorldView {
 
   private addEntity(e: EntityState, animate: boolean, delayMs = 0): void {
     const view = drawEntity(this.scene, e, this.era);
+    if (this.hiddenKinds.has(e.kind)) view.setVisible(false);
     const live: Live = { e, view };
     this.live.set(e.id, live);
     const enableBody = () => {
@@ -75,10 +87,15 @@ export class WorldView {
     });
   }
 
-  private removeEntity(id: string, delayMs: number): void {
+  private removeEntity(id: string, delayMs: number, animate = true): void {
     const live = this.live.get(id);
     if (!live) return;
     this.live.delete(id);
+    if (!animate) {
+      live.body?.destroy();
+      live.view.destroy();
+      return;
+    }
     const finish = () => {
       live.body?.destroy();
       this.scene.tweens.add({
@@ -100,7 +117,7 @@ export class WorldView {
     const p = this.scene.add.particles(e.x + e.w / 2, e.y + e.h / 2, 'particle', {
       speed: { min: 40, max: 160 },
       lifespan: 700,
-      scale: { start: 1, end: 0 },
+      scale: { start: 1 / TEX_SCALE, end: 0 },
       quantity: 18,
       tint,
       emitting: false,

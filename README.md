@@ -40,11 +40,11 @@ Other scripts:
 | Move | `A` `D` | `←` `→` |
 | Jump / climb up | `W` | `↑` |
 | Climb down / drop through branches | `S` | `↓` |
-| Switch item | `Q` | |
+| Switch item | `Q`, or `1` `2` `3` to pick a slot | |
 | Use item | `E` | |
-| Rewrite a history book (stand at it) | | `Enter` |
+| Read / rewrite a chronicle (stand at it) | | `Enter`, then `←` `→` phrase, `↑` `↓` option, `Enter` confirm (mouse works too) |
 
-`R` resets the current level (items used in it come back).
+`R` resets the current level (items used in it come back). `M` mutes the sound.
 `K` twice restarts the whole campaign. `Enter` continues after a level.
 Progress is saved in `localStorage`, so a page refresh loses nothing.
 
@@ -56,11 +56,17 @@ Progress is saved in `localStorage`, so a page refresh loses nothing.
   the level plus the past player's interventions, never edited directly.
 * History books: the future player rewrites a chronicle and the past changes.
 * Three items: **Oak Seed** (sapling → climbable oak with walkable canopy),
-  **Wooden Planks** (bridge → rotten stumps), **Stone Blocks** (bridge → mossy bridge).
-* Level 1 *The Crossing* (tutorial, needs both directions of time) and a placeholder sandbox level.
+  **Wooden Planks** (bridge → rotten stumps), **Stone Blocks** (bridge → mossy bridge; heavy, needs rock to rest on).
+* Level 1 *The Crossing* (tutorial): needs both directions of time, in order (the chronicle is on the far bank), with no item shortcut.
+* Level 2 *The Lost Masterpiece* (1504 → 2026): the past hides Corvani's key inside a sculpture; the future rewrites
+  how society reacted (1944 war, reconstruction, 1961 ownership) so that sculpture survives **and** is public.
+  Consequences are hidden: clues are in the world (plaques, graffiti), and the full chronicle is revealed at the end.
+* A placeholder sandbox level.
 * Persistent campaign inventory, level reset, campaign restart, level completion.
 * Change feedback: time ripple, flash, grow/crumble animations, story toasts,
-  ghost preview of where an item will go (green = allowed, red = not here).
+  ghost preview of where an item will go (green, with an `E` prompt) and, in the future view,
+  an outline of what it will have become by 2026 (computed by the real timeline engine).
+* Crisp rendering on high-DPI screens: the canvas renders at device resolution and cameras zoom (`src/core/display.ts`).
 
 ## Working together
 

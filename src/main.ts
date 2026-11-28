@@ -4,14 +4,17 @@ import { BootScene } from './core/BootScene';
 import { MenuScene } from './core/MenuScene';
 import { EraScene } from './core/EraScene';
 import { UIScene } from './ui/UIScene';
+import { RENDER_SCALE } from './core/display';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
-  width: GAME_WIDTH,
-  height: GAME_HEIGHT,
+  // Real canvas pixels. Cameras zoom by RENDER_SCALE, so the game is laid out in 1280x720 (see core/display.ts).
+  width: Math.round(GAME_WIDTH * RENDER_SCALE),
+  height: Math.round(GAME_HEIGHT * RENDER_SCALE),
   backgroundColor: '#0d1117',
   pixelArt: false,
+  antialias: true,
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   physics: { default: 'arcade', arcade: { gravity: { x: 0, y: PHYSICS.gravity }, debug: new URLSearchParams(location.search).has('debug') } },
   // Order matters: later scenes draw on top. UI must be last.

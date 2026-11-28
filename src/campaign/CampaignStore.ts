@@ -80,6 +80,19 @@ export class CampaignStore {
     return iv;
   }
 
+  /** Add a level's granted items once per campaign (idempotent). */
+  grant(levelId: string, items: readonly ItemId[]): void {
+    if (!items.length || this.s.granted?.includes(levelId)) return;
+    this.s = { ...this.s, inventory: [...this.s.inventory, ...items], granted: [...(this.s.granted ?? []), levelId] };
+    this.save();
+  }
+
+  /** Future player sets a history variable (or record) to a specific option. */
+  choose(id: string, index: number): void {
+    this.s = { ...this.s, revisions: { ...this.revisions, [id]: index } };
+    this.save();
+  }
+
   resetLevel(): void {
     this.s = { ...this.s, interventions: [], revisions: {} };
     this.save();

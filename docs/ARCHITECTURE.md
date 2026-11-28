@@ -34,11 +34,15 @@ src/
 │   ├─ WorldView      draws a WorldState, owns static bodies, animates diffs
 │   ├─ Player         run / jump / climb, no game rules
 │   ├─ controls       key bindings
+│   ├─ display        crisp high-DPI rendering: RENDER_SCALE, camera zoom, text style helper
 │   └─ render         procedural drawing per VisualShape, era colour grading, backgrounds
-├─ ui/            UIScene: HUD, inventory bar, toasts, overlays        (Lane A)
+├─ ui/            UIScene: HUD, hotbar, toasts, tutorial, chronicle end screen (Lane A)
+│   ├─ HistoryBook    parchment page with inline editable phrases + option picker
+│   └─ sfx            tiny Web Audio sound effects (no files)
 ├─ game/          Session: glue between logic and scenes, Phaser-free  (Lane B)
 ├─ timeline/      TIMELINE ENGINE                                      (Lane B)
 │   ├─ resolve        level + interventions -> past & future
+│   ├─ history        facts, history choices, fates, consequences, chronicle (pure)
 │   ├─ rules/*.ts     cross-entity interactions, auto-registered
 │   ├─ diff           what appeared / vanished
 │   └─ placement      PlacementContext for item rules
@@ -80,9 +84,10 @@ those types needs zero engine changes. If an idea needs a new collision type
 2. **Age**: every past entity goes through its kind's `age()` (default: unchanged).
    Sapling → oak trunk + canopy. Wood bridge → rotten stumps. Stone → mossy stone.
    Entities authored `era: 'past'` are dropped; `era: 'future'` ones are added.
-3. **Rules** run in `order` over the aged list and the environment (`env.temperature`,
+3. **History** (`level.history`, see below) edits the future: fate states and effects.
+4. **Rules** run in `order` over the aged list and the environment (`env.temperature`,
    `env.waterLevel`, …). Example: `warming-melts-ice` turns ice into water when warm.
-4. Each instance is resolved against its kind into an `EntityState`.
+5. Each instance is resolved against its kind into an `EntityState`.
 
 History books themselves are added to the future as `history-book` entities.
 
@@ -100,6 +105,44 @@ Good records have trade-offs: "the dam was built" floods the valley but
 powers the mill; "the forest was protected" keeps trees but blocks the road.
 
 Keep it deterministic: no `Math.random()`, no time, no reading outside the context.
+
+## Historical causality (`level.history`, timeline/history.ts)
+
+The two players have different powers:
+
+* **Past player = physical events.** Items create facts: planted, built, hidden.
+* **Future player = how society reacted.** Chronicle passages on lecterns
+  contain editable phrases ("post-war reconstruction prioritised
+  {recon}"). Choosing an option changes **only the future**, never the past,
+  so there are no paradoxes.
+
+All of it is data in the level file and evaluated by pure functions:
+
+```
+facts    = level.history.facts     evaluated on interventions     keyInGuardian: true
+choices  = level.history.variables chosen option per variable     war: 'crypt'
+fates    = level.history.fates     first matching rule per subject guardian: 'vault'
+changes  = fate states + effects   WorldChange {add, remove}       applied to the future draft
+chronicle= level.history.chronicle entries whose condition matches  vague in play, full at the end
+```
+
+* A `HistoryCondition` combines `choice`, `fact`, `fate`, `any` and `not`.
+  Effects that need an item **and** a choice ("the key is in the Guardian and
+  the Guardian went to the city") are how combination puzzles are written.
+* Map every combination onto 3-4 hand-made **fate states** instead of
+  simulating. `npm run level:report` prints the full outcome table.
+* The chosen option index is stored in the existing `revisions` map, keyed by
+  variable id, so saves and `resolveWorlds()` are unchanged.
+* `revealConsequences` (per level): the tutorial shows ripples, the 2026
+  preview and story toasts; puzzle levels apply past-caused changes to the
+  future silently, so players have to notice and deduce.
+* Clues belong in the world (plaques, posters, graffiti: `plaque` entities
+  with `props.text`), not in the book.
+* `years`, `grants`, `tutorial` and `exitRequires` (e.g. the future player
+  must carry a picked-up key) are further optional level fields.
+
+Adding a new historical variable or a new history level needs no engine,
+movement or rendering changes.
 
 ## Why two scenes
 
